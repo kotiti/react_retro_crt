@@ -1,0 +1,13 @@
+﻿{
+  "schemaVersion": 1,
+  "id": "classic-4x3-crt",
+  "label": "Classic 4:3 CRT",
+  "screen": { "aspect": "4:3", "baseWidth": 1200, "baseHeight": 900, "sizingMode": "fixed", "fit": "contain", "safePadding": { "x": 20, "y": 20 }, "overscan": 0.04, "zoom": 1, "fillHeight": false, "taskbarHeight": 46 },
+  "distortion": { "enabled": true, "curvature": 0.24, "frameSize": 0.024, "edgeRoundness": 0.04, "edgeSoftness": 0.13 },
+  "phosphor": { "scanline": 0.12, "mask": 0.04, "maskType": "slot", "pixelSharpness": 0.7, "rasterization": 0.02 },
+  "color": { "brightness": 1, "contrast": 1.06, "saturation": 0.92, "temperature": -0.05, "overlay": "#11281d", "overlayOpacity": 0.1, "gamma": 0.96 },
+  "optics": { "bloom": 0.16, "chroma": 0.00085, "vignette": 0.62, "glare": 0.07, "frameShininess": 0.1, "glowingLine": 0.02 },
+  "motion": { "staticNoise": 0.015, "jitter": 0.01, "jitterX": 0.35, "jitterY": 0.2, "flicker": 0.025, "lag": 0.02, "effectsFpsCap": 60 },
+  "cursor": { "mode": "crt-shader", "style": "old-win-arrow", "scale": 1, "hideNativeInsideScreen": true },
+  "cabinet": { "enabled": false, "type": "none", "bezelSize": 0, "depth": 0, "roundness": 0, "material": "none" }
+}

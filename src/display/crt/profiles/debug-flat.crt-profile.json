@@ -1,0 +1,13 @@
+﻿{
+  "schemaVersion": 1,
+  "id": "debug-flat",
+  "label": "Debug Flat",
+  "screen": { "aspect": "16:9", "baseWidth": 1600, "baseHeight": 900, "sizingMode": "fixed", "fit": "contain", "safePadding": { "x": 20, "y": 20 }, "overscan": 0, "zoom": 1, "fillHeight": false, "taskbarHeight": 46 },
+  "distortion": { "enabled": false, "curvature": 0, "frameSize": 0, "edgeRoundness": 0, "edgeSoftness": 0 },
+  "phosphor": { "scanline": 0, "mask": 0, "maskType": "none", "pixelSharpness": 1, "rasterization": 0 },
+  "color": { "brightness": 1, "contrast": 1, "saturation": 1, "temperature": 0, "overlay": "#000000", "overlayOpacity": 0, "gamma": 1 },
+  "optics": { "bloom": 0, "chroma": 0, "vignette": 0, "glare": 0, "frameShininess": 0, "glowingLine": 0 },
+  "motion": { "staticNoise": 0, "jitter": 0, "jitterX": 0, "jitterY": 0, "flicker": 0, "lag": 0, "effectsFpsCap": 60 },
+  "cursor": { "mode": "native", "style": "native", "scale": 1, "hideNativeInsideScreen": false },
+  "cabinet": { "enabled": false, "type": "none", "bezelSize": 0, "depth": 0, "roundness": 0, "material": "none" }
+}

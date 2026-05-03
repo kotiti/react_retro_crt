@@ -1,0 +1,32 @@
+{
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "verify:crt": "node scripts/verify-retro-crt.mjs",
+    "design:lint": "npx @google/design.md lint DESIGN.md",
+    "verify:architecture": "node scripts/verify-architecture-boundaries.mjs",
+    "verify:crt-profile": "node scripts/verify-crt-profile.mjs",
+    "public:export:dry": "powershell -ExecutionPolicy Bypass -File scripts/export-public.ps1 -DryRun",
+    "public:export": "powershell -ExecutionPolicy Bypass -File scripts/export-public.ps1",
+    "verify:public-export": "node scripts/verify-public-export.mjs D:/Project/react_retro_crt"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.15",
+    "lucide-react": "^1.14.0",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "react-resizable-panels": "^4.10.0",
+    "react-rnd": "^10.5.3",
+    "three": "^0.184.0",
+    "zustand": "^5.0.12"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.0.1",
+    "playwright": "^1.59.1",
+    "vite": "^8.0.10"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
