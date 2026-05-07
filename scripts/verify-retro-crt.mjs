@@ -111,11 +111,17 @@ function runStaticPolicy() {
     check('profile runtime geometry exists', existsSync('src/display/crt/profile/crtProfile.js') && /profileToRuntimeGeometry/.test(read('src/display/crt/profile/crtProfile.js'))),
     check('source input layer exists and is mounted', existsSync('src/input/SourceInputLayer.jsx') && /<SourceInputLayer\b/.test(app + displayHost)),
     check('game source canvas exists and is mounted', existsSync('src/display/source-canvas/SourceCanvas.jsx') && /<SourceCanvas\b/.test(app + displayHost)),
-    check('source canvas renderer exists', existsSync('src/display/source-canvas/canvasSourceRenderer.js') && /drawOsCanvas/.test(sourceRenderer)),
+    check('source canvas renderer exists', existsSync('src/display/source-canvas/canvasSourceRenderer.js') && /drawSceneCanvas/.test(sourceRenderer) && /drawSceneToCanvas/.test(sourceRenderer)),
     check('source canvas waits for web fonts before first draw', /waitForCanvasFonts/.test(sourceCanvas) && /fontSet\.load/.test(sourceCanvas) && /fontsReady/.test(sourceCanvas)),
     check('CRT-on hit descriptors come from shared source hit model', /collectSourceHitDescriptors/.test(registry) && /sourceHitModel/.test(registry) && /shouldUseCanvasDescriptors/.test(registry)),
     check('Source input layer supports warped and direct source coordinates', /warped\s*=\s*true/.test(input) && /directViewportToSourcePoint/.test(input) && /sourcePointToDirectViewport/.test(input) && /crtConfig/.test(input)),
-    check('CRT off does not reveal divergent DOM desktop', /\.crt-desktop\s*\{[\s\S]*opacity:\s*0/.test(css) && !/\.crt-off \.game-source-canvas\s*\{[\s\S]*display:\s*none/.test(css)),
+    check(
+      'CRT off intentionally exposes the same live React desktop',
+      /\.crt-desktop\s*\{[\s\S]*opacity:\s*0/.test(css)
+        && /\.crt-off \.game-source-canvas\s*\{[\s\S]*display:\s*none/.test(css)
+        && /\.crt-off \.crt-source-surface\s*\{[\s\S]*pointer-events:\s*auto/.test(css)
+        && /\.crt-off \.crt-desktop\s*\{[\s\S]*opacity:\s*1;[\s\S]*pointer-events:\s*auto/.test(css),
+    ),
     check('WebGL compositor reads canvas texture directly', /new THREE\.CanvasTexture\(sourceCanvas/.test(compositor) && /sourceCanvasRef/.test(app + displayHost + compositor)),
     check('CRT-on output uses warped black overscan matte instead of aperture clipping', /layerToSourceUv/.test(compositor) && /uMatteInset/.test(compositor) && /gl_FragColor\s*=\s*vec4\(composed,\s*1\.0\)/.test(compositor) && /vec3 glassColor/.test(compositor) && !/curvedApertureMask/.test(compositor) && /\.crt-on\s+\.crt-source-surface\s*\{[\s\S]*opacity:\s*0/.test(css)),
     check('source input maps through the same black overscan matte', /layerToSourceUv/.test(warpMathSource) && /sourceToLayerUv/.test(warpMathSource) && /matteX/.test(warpMathSource)),
@@ -186,6 +192,7 @@ async function setupPage(page, viewport = { width: 1366, height: 768 }) {
 }
 
 async function pointFor(page, id) {
+  await page.waitForFunction((targetId) => !!window.__sourceInputDebug?.centerToClient(targetId), id, { timeout: 1500 }).catch(() => {});
   const point = await page.evaluate((targetId) => window.__sourceInputDebug?.centerToClient(targetId), id);
   if (!point) throw new Error(`missing client point for ${id}`);
   return point;
@@ -258,11 +265,14 @@ async function runCursorSmoke(page) {
     };
   });
   const after = result.uploadCount;
+  await page.mouse.move(point.x + 4, point.y + 2);
+  await page.waitForTimeout(60);
+  const afterSameTarget = await page.evaluate(() => window.__crtCompositorDebug?.uploadCount || 0);
   const checks = [
     check('source input layer present', result.inputLayerPresent),
     check('native cursor hidden inside CRT input layer', result.nativeCursor === 'none', { cursor: result.nativeCursor }),
     check('shader cursor visible', result.cursorVisible, result),
-    check('pointermove did not upload source texture', after === before, { before, after }),
+    check('initial hover may upload once, but same-target pointermove does not upload source texture', after <= before + 1 && afterSameTarget === after, { before, after, afterSameTarget }),
   ];
   const edgeShots = [];
   await page.screenshot({ path: path.join(outDir, 'cursor-center-1366x768.png'), fullPage: false });
@@ -344,13 +354,13 @@ async function runPointerAlignmentSmoke(page) {
     steps.push({ id, ...click, passed });
   };
   const initial = await page.evaluate(() => ({
-    characterOpen: !!window.__getOsState?.().windows.character.open,
-    mainOpen: !!window.__getOsState?.().windows.main.open,
-    characterIcon: !!window.__sourceInputDebug?.findControl?.('desktop-icon-character'),
-    mainIcon: !!window.__sourceInputDebug?.findControl?.('desktop-icon-main'),
-    taskCharacter: !!window.__sourceInputDebug?.findControl?.('task-character'),
+    internetOpen: !!window.__getOsState?.().windows.internet?.open,
+    doomOpen: !!window.__getOsState?.().windows.doom?.open,
+    internetIcon: !!window.__sourceInputDebug?.findControl?.('desktop-icon-internet'),
+    doomIcon: !!window.__sourceInputDebug?.findControl?.('desktop-icon-doom'),
+    taskInternet: !!window.__sourceInputDebug?.findControl?.('task-internet'),
   }));
-  steps.push({ id: 'initial-desktop', x: 0, y: 0, durationMs: 0, passed: !initial.characterOpen && !initial.mainOpen && initial.characterIcon && initial.mainIcon && !initial.taskCharacter, details: initial });
+  steps.push({ id: 'initial-desktop', x: 0, y: 0, durationMs: 0, passed: !initial.internetOpen && !initial.doomOpen && initial.internetIcon && initial.doomIcon && !initial.taskInternet, details: initial });
   await record('start-button', async () => page.locator('[data-testid="start-menu"]').isVisible());
   await record('menu-crt-toggle', async () => {
     await page.waitForFunction(() => document.querySelector('[data-testid="crt-root"]')?.dataset.crt === 'off');
@@ -370,20 +380,19 @@ async function runPointerAlignmentSmoke(page) {
   await clickSourceTarget(page, 'start-button');
   await clickSourceTarget(page, 'menu-crt-toggle');
   await waitForCompositor(page);
-  await record('desktop-icon-character', async () => page.evaluate(() => {
+  await record('desktop-icon-internet', async () => page.evaluate(() => {
     const state = window.__getOsState?.();
-    return state?.desktopIcons.character.selected === true && state?.windows.character.open === false;
+    return state?.desktopIcons.internet.selected === true && state?.windows.internet.open === false;
   }));
-  await record('desktop-icon-main', async () => page.locator('[data-testid="window-main"]').isVisible(), 'double');
-  await record('choice-1', async () => page.locator('[data-testid="choice-1"]').evaluate((el) => el.classList.contains('picked')));
-  await record('map-action-1', async () => true);
-  await record('desktop-icon-character', async () => page.locator('[data-testid="window-character"]').isVisible(), 'double');
+  await record('desktop-icon-doom', async () => page.locator('[data-testid="window-doom"]').isVisible(), 'double');
+  await record('doom-start', async () => page.locator('[data-testid="doom-start"]').isVisible());
+  await record('desktop-icon-internet', async () => page.locator('[data-testid="window-internet"]').isVisible(), 'double');
   steps.push({
-    id: 'crt-off-same-source-visual',
+    id: 'crt-off-live-react-dom-visual',
     x: 0,
     y: 0,
     durationMs: 0,
-    passed: offVisualState.canvasDisplay !== 'none' && offVisualState.desktopOpacity === '0' && offVisualState.inputDisplay !== 'none' && offVisualState.inputCursor !== 'none',
+    passed: offVisualState.canvasDisplay === 'none' && offVisualState.desktopOpacity === '1',
     details: offVisualState,
   });
   const result = { passed: steps.every((item) => item.passed), steps, failures: steps.filter((item) => !item.passed) };
@@ -393,61 +402,62 @@ async function runPointerAlignmentSmoke(page) {
 
 async function runInteractionSmoke(page) {
   await setupPage(page);
-  const iconBefore = await page.evaluate(() => window.__getOsState?.().desktopIcons.journal);
-  const iconPoint = await pointFor(page, 'desktop-icon-journal');
+  const windowId = 'internet';
+  const iconBefore = await page.evaluate(() => window.__getOsState?.().desktopIcons.internet);
+  const iconPoint = await pointFor(page, 'desktop-icon-internet');
   await page.mouse.move(iconPoint.x, iconPoint.y);
   await page.mouse.down();
   await page.mouse.move(iconPoint.x + 46, iconPoint.y + 28, { steps: 4 });
   await page.mouse.up();
-  const iconAfter = await page.evaluate(() => window.__getOsState?.().desktopIcons.journal);
-  await doubleClickSourceTarget(page, 'desktop-icon-journal');
-  const before = await page.evaluate(() => window.__getOsState?.().windows.journal);
+  const iconAfter = await page.evaluate(() => window.__getOsState?.().desktopIcons.internet);
+  await doubleClickSourceTarget(page, 'desktop-icon-internet');
+  const before = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
   const uploadBeforeDrag = await page.evaluate(() => window.__crtCompositorDebug?.uploadCount || 0);
-  const title = await pointFor(page, 'titlebar-journal');
+  const title = await pointFor(page, `titlebar-${windowId}`);
   await page.mouse.move(title.x, title.y);
   await page.mouse.down();
   await page.waitForTimeout(20);
-  const afterPointerDown = await page.evaluate(() => window.__getOsState?.().windows.journal);
+  const afterPointerDown = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
   await page.mouse.move(title.x + 8, title.y + 4, { steps: 1 });
   await page.waitForTimeout(20);
-  const afterTinyMove = await page.evaluate(() => window.__getOsState?.().windows.journal);
+  const afterTinyMove = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
   await page.mouse.move(title.x + 24, title.y + 14, { steps: 2 });
   await page.waitForTimeout(20);
-  const duringDrag = await page.evaluate(() => window.__getOsState?.().windows.journal);
+  const duringDrag = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
   const uploadDuringDrag = await page.evaluate(() => window.__crtCompositorDebug?.uploadCount || 0);
   await page.mouse.move(title.x + 55, title.y + 34, { steps: 6 });
   await page.mouse.up();
-  const afterDrag = await page.evaluate(() => window.__getOsState?.().windows.journal);
-  const resize = await pointFor(page, 'resize-journal');
+  const afterDrag = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
+  const resize = await pointFor(page, `resize-${windowId}`);
   await page.mouse.move(resize.x, resize.y);
   await page.mouse.down();
   await page.mouse.move(resize.x + 52, resize.y + 42, { steps: 5 });
   await page.mouse.up();
-  const afterResize = await page.evaluate(() => window.__getOsState?.().windows.journal);
-  await clickSourceTarget(page, 'minimize-journal');
-  const afterMinimize = await page.evaluate(() => window.__getOsState?.().windows.journal);
-  await clickSourceTarget(page, 'task-journal');
-  const afterRestore = await page.evaluate(() => window.__getOsState?.().windows.journal);
-  await clickSourceTarget(page, 'maximize-journal');
-  const afterMaximize = await page.evaluate(() => window.__getOsState?.().windows.journal);
-  await clickSourceTarget(page, 'maximize-journal');
-  const afterUnmaximize = await page.evaluate(() => window.__getOsState?.().windows.journal);
-  await clickSourceTarget(page, 'close-journal');
-  const afterClose = await page.evaluate(() => window.__getOsState?.().windows.journal);
+  const afterResize = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
+  await clickSourceTarget(page, `minimize-${windowId}`);
+  const afterMinimize = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
+  await clickSourceTarget(page, `task-${windowId}`);
+  const afterRestore = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
+  await clickSourceTarget(page, `maximize-${windowId}`);
+  const afterMaximize = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
+  await clickSourceTarget(page, `maximize-${windowId}`);
+  const afterUnmaximize = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
+  await clickSourceTarget(page, `close-${windowId}`);
+  const afterClose = await page.evaluate((id) => window.__getOsState?.().windows[id], windowId);
   const checks = [
-    check('journal desktop icon drags inside source coordinates', iconAfter && (Math.abs(iconAfter.x - iconBefore?.x) > 8 || Math.abs(iconAfter.y - iconBefore?.y) > 8), { iconBefore, iconAfter }),
-    check('journal opens from desktop icon double-click', before?.open === true, { before }),
-    check('journal does not jump on pointerdown', afterPointerDown && Math.abs(afterPointerDown.x - before?.x) <= 1 && Math.abs(afterPointerDown.y - before?.y) <= 1, { before, afterPointerDown }),
-    check('journal small drag starts from clicked offset without large jump', afterTinyMove && Math.abs(afterTinyMove.x - before?.x) < 28 && Math.abs(afterTinyMove.y - before?.y) < 28, { before, afterTinyMove }),
-    check('journal moves before pointerup during source-coordinate drag', duringDrag && (Math.abs(duringDrag.x - before?.x) > 4 || Math.abs(duringDrag.y - before?.y) > 4), { before, duringDrag }),
+    check('internet desktop icon drags inside source coordinates', iconAfter && (Math.abs(iconAfter.x - iconBefore?.x) > 8 || Math.abs(iconAfter.y - iconBefore?.y) > 8), { iconBefore, iconAfter }),
+    check('internet opens from desktop icon double-click', before?.open === true, { before }),
+    check('internet does not jump on pointerdown', afterPointerDown && Math.abs(afterPointerDown.x - before?.x) <= 1 && Math.abs(afterPointerDown.y - before?.y) <= 1, { before, afterPointerDown }),
+    check('internet small drag starts from clicked offset without large jump', afterTinyMove && Math.abs(afterTinyMove.x - before?.x) < 28 && Math.abs(afterTinyMove.y - before?.y) < 28, { before, afterTinyMove }),
+    check('internet moves before pointerup during source-coordinate drag', duringDrag && (Math.abs(duringDrag.x - before?.x) > 4 || Math.abs(duringDrag.y - before?.y) > 4), { before, duringDrag }),
     check('canvas texture uploads during drag visual feedback', uploadDuringDrag > uploadBeforeDrag, { uploadBeforeDrag, uploadDuringDrag }),
-    check('journal moved via source-coordinate drag', afterDrag && (Math.abs(afterDrag.x - before?.x) > 8 || Math.abs(afterDrag.y - before?.y) > 8), { before, afterDrag }),
-    check('journal resized via source-coordinate handle', afterResize && (afterResize.w > afterDrag.w || afterResize.h > afterDrag.h), { afterDrag, afterResize }),
-    check('journal minimize keeps taskbar representation', afterMinimize?.minimized === true && afterMinimize?.open === true, { afterMinimize }),
-    check('taskbar restores minimized journal', afterRestore?.minimized === false && afterRestore?.open === true, { afterRestore }),
+    check('internet moved via source-coordinate drag', afterDrag && (Math.abs(afterDrag.x - before?.x) > 8 || Math.abs(afterDrag.y - before?.y) > 8), { before, afterDrag }),
+    check('internet resized via source-coordinate handle', afterResize && (afterResize.w > afterDrag.w || afterResize.h > afterDrag.h), { afterDrag, afterResize }),
+    check('internet minimize keeps taskbar representation', afterMinimize?.minimized === true && afterMinimize?.open === true, { afterMinimize }),
+    check('taskbar restores minimized internet', afterRestore?.minimized === false && afterRestore?.open === true, { afterRestore }),
     check('maximize uses taskbar-safe stage bounds', afterMaximize?.maximized === true && afterMaximize.h <= 900 - 46, { afterMaximize }),
     check('second maximize restores previous geometry', afterUnmaximize?.maximized === false && afterUnmaximize.w === afterResize.w, { afterResize, afterUnmaximize }),
-    check('close removes journal window from running taskbar', afterClose?.open === false, { afterClose }),
+    check('close removes internet window from running taskbar', afterClose?.open === false, { afterClose }),
   ];
   const result = { passed: checks.every((item) => item.passed), checks };
   writeJson('interaction-smoke.json', result);
@@ -466,7 +476,7 @@ async function runPerformanceSmoke(page) {
   const endDebug = await page.evaluate(() => window.__crtCompositorDebug || {});
   const cursorLatencyMs = await page.evaluate(() => window.__crtCompositorDebug?.lastCursorUniformLatencyMs ?? 9999);
   const clickStart = performance.now();
-  await doubleClickSourceTarget(page, 'desktop-icon-main');
+  await doubleClickSourceTarget(page, 'desktop-icon-internet');
   const clickToOpenMs = performance.now() - clickStart;
   const raf = await page.evaluate(async () => {
     const samples = [];
@@ -502,7 +512,6 @@ async function runPerformanceSmoke(page) {
 
 async function runFontStabilitySmoke(page) {
   await setupPage(page);
-  await doubleClickSourceTarget(page, 'desktop-icon-main');
   const before = await page.evaluate(() => {
     const canvas = document.querySelector('[data-testid="game-source-canvas"]');
     return {
@@ -510,21 +519,21 @@ async function runFontStabilitySmoke(page) {
       debug: window.__sourceCanvasDebug || null,
     };
   });
-  const click = await clickSourceTarget(page, 'choice-2');
+  const click = await clickSourceTarget(page, 'start-button');
   await page.waitForTimeout(80);
   const after = await page.evaluate(() => {
     const canvas = document.querySelector('[data-testid="game-source-canvas"]');
     return {
       canvasFontsReady: canvas?.dataset.fontsReady || null,
       debug: window.__sourceCanvasDebug || null,
-      pickedChoice: window.__getOsState?.().pickedChoice,
+      startOpen: window.__getOsState?.().startOpen,
     };
   });
   const checks = [
     check('source canvas first visible frame waited for fonts', before.debug?.firstFrameWaitedForFonts === true, { before }),
     check('source canvas fonts ready before first test click', before.canvasFontsReady === 'true' && before.debug?.fontsReady === true, { before }),
     check('first click redraw keeps same font-ready state', after.canvasFontsReady === 'true' && after.debug?.fontsReady === true, { after }),
-    check('first click still activates UI normally', after.pickedChoice === 2, { click, after }),
+    check('first click still activates UI normally', after.startOpen === true, { click, after }),
   ];
   const result = { passed: checks.every((item) => item.passed), checks, before, after };
   writeJson('font-stability-smoke.json', result);
@@ -559,9 +568,11 @@ async function runProfileSmoke(page) {
     results.push({ preset: id, profileState, clickOk, point });
   }
   await page.evaluate(() => window.__CRT_PROFILE_STORE?.getState?.().selectPreset('clean-curved-crt'));
+  const classic = results.find((item) => item.preset === 'classic-4x3-crt');
   const checks = [
     check('all profile presets selectable', results.every((item) => item.profileState.id === item.preset), { results }),
     check('profile runtime dimensions vary by aspect', new Set(results.map((item) => `${item.profileState.runtime?.sourceWidth}x${item.profileState.runtime?.sourceHeight}`)).size >= 3, { results }),
+    check('4:3 profile fills viewport height instead of shrinking letterboxed source', classic?.profileState?.screen?.height >= 1080 * 0.92 && Math.abs((classic?.profileState?.runtime?.sourceWidth / classic?.profileState?.runtime?.sourceHeight) - (4 / 3)) < 0.02, { classic }),
     check('profile switched screens remain clickable', results.every((item) => item.clickOk), { results }),
     check('shader cursor mode controls native cursor', results.some((item) => item.profileState.cursor === 'none') && results.some((item) => item.profileState.cursor !== 'none'), { results }),
   ];
@@ -591,7 +602,7 @@ async function runTweaksSmoke(page) {
   const signatureBefore = await canvasSignature(page);
   await page.locator('[data-testid="tweak-distortion.curvature"]').evaluate((input) => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    setter?.call(input, '0.31');
+    setter?.call(input, '0.5');
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
@@ -613,8 +624,8 @@ async function runTweaksSmoke(page) {
   await page.waitForTimeout(90);
   const signatureAfterSurfaceEffects = await canvasSignature(page);
   await page.locator('[data-testid="tweak-cursor.style"]').selectOption('crosshair');
-  await doubleClickSourceTarget(page, 'desktop-icon-main');
-  const cursorPoint = await pointFor(page, 'choice-0');
+  await doubleClickSourceTarget(page, 'desktop-icon-internet');
+  const cursorPoint = await pointFor(page, 'internet-url');
   await page.mouse.move(cursorPoint.x, cursorPoint.y);
   await page.waitForTimeout(80);
   const cursorStyleDebug = await page.evaluate(() => window.__crtCompositorDebug?.cursorStyle);
@@ -683,7 +694,7 @@ async function runTweaksSmoke(page) {
 
   const checks = [
     check('Tweaks panel is not inside CRT screen', placement.isScreenDescendant === false, placement),
-    check('curvature control updates profile', Math.abs(afterCurvature - 0.31) < 0.001, { before: before?.distortion?.curvature, afterCurvature }),
+    check('curvature control updates profile', Math.abs(afterCurvature - 0.5) < 0.001, { before: before?.distortion?.curvature, afterCurvature }),
     check('curvature control visibly changes compositor output', signatureDelta(signatureBefore, signatureAfterCurvature) > 120, { signatureBefore, signatureAfterCurvature, delta: signatureDelta(signatureBefore, signatureAfterCurvature) }),
     check('scanline and overlay controls visibly change compositor output', signatureDelta(signatureAfterCurvature, signatureAfterSurfaceEffects) > 120, { signatureAfterCurvature, signatureAfterSurfaceEffects, delta: signatureDelta(signatureAfterCurvature, signatureAfterSurfaceEffects) }),
     check('cursor style control changes shader cursor output', cursorStyleDebug === 'crosshair' && signatureDelta(signatureAfterSurfaceEffects, signatureAfterCursorStyle) > 20, { cursorStyleDebug, signatureAfterCursorStyle, delta: signatureDelta(signatureAfterSurfaceEffects, signatureAfterCursorStyle) }),
@@ -692,7 +703,7 @@ async function runTweaksSmoke(page) {
     check('export button writes valid profile JSON', exported?.schemaVersion === 1 && exported?.screen?.sizingMode === 'fluid', { exportedId: exported?.id }),
     check('reset restores default profile', resetState?.id === 'clean-curved-crt' && resetState?.screen?.sizingMode === 'fixed', { resetStateId: resetState?.id, sizingMode: resetState?.screen?.sizingMode }),
     check('malformed JSON import preserves profile and reports error', badImport.id === beforeBadImport && !!badImport.error, { beforeBadImport, badImport }),
-    check('valid JSON import restores exported profile', imported?.screen?.sizingMode === 'fluid' && imported?.screen?.aspect === '4:3' && Math.abs(imported?.distortion?.curvature - 0.31) < 0.001, { imported: { id: imported?.id, screen: imported?.screen, curvature: imported?.distortion?.curvature } }),
+    check('valid JSON import restores exported profile', imported?.screen?.sizingMode === 'fluid' && imported?.screen?.aspect === '4:3' && Math.abs(imported?.distortion?.curvature - 0.5) < 0.001, { imported: { id: imported?.id, screen: imported?.screen, curvature: imported?.distortion?.curvature } }),
   ];
   const result = { passed: checks.every((item) => item.passed), checks, placement, fluidRuntime, cabinetState, screenshot: 'tweaks-panel-1920x1080.png', frameworkScreenshots: ['tweaks-sidecar.png', 'cabinet-disabled-default.png'] };
   writeJson('tweaks-smoke.json', result);
@@ -714,14 +725,14 @@ async function runAccessibilitySmoke(page) {
   await page.waitForTimeout(50);
   const menuVisible = await page.locator('[data-testid="start-menu"]').isVisible().catch(() => false);
   await page.keyboard.press('Escape');
-  await page.locator('[data-testid="desktop-icon-character"] button').dblclick({ force: true });
-  await page.waitForSelector('[data-testid="window-character"]', { state: 'visible' });
+  await page.locator('[data-testid="desktop-icon-internet"]').dblclick({ force: true });
+  await page.waitForSelector('[data-testid="window-internet"]', { state: 'visible' });
   const roles = await page.evaluate(() => ({
     semanticLayer: !!document.querySelector('[data-testid="semantic-layer"]'),
     textScopeNote: document.querySelector('[data-testid="text-scope-note"]')?.textContent || '',
     buttons: Array.from(document.querySelectorAll('button')).filter((button) => button.offsetParent !== null).length,
-    hasDesktopIconButtons: document.querySelectorAll('[data-testid^="desktop-icon-"] button').length >= 2,
-    hasWindowControls: !!document.querySelector('[data-testid="minimize-character"]') && !!document.querySelector('[data-testid="maximize-character"]') && !!document.querySelector('[data-testid="close-character"]'),
+    hasDesktopIconButtons: document.querySelectorAll('button[data-testid^="desktop-icon-"]').length >= 2,
+    hasWindowControls: !!document.querySelector('[data-testid="minimize-internet"]') && !!document.querySelector('[data-testid="maximize-internet"]') && !!document.querySelector('[data-testid="close-internet"]'),
     textInputs: document.querySelectorAll('input, textarea, [contenteditable="true"]').length,
   }));
   const checks = [
@@ -732,11 +743,111 @@ async function runAccessibilitySmoke(page) {
     check('desktop icons expose semantic button elements', roles.hasDesktopIconButtons, roles),
     check('window controls expose semantic button elements', roles.hasWindowControls, roles),
     check('visible buttons expose semantic button elements', roles.buttons >= 8, roles),
-    check('text/form scope documented', /no free-form text input|real DOM text controls/i.test(roles.textScopeNote), roles),
-    check('current build has no unverified text inputs', roles.textInputs === 0, roles),
+    check('text/form scope documented', /text input|real DOM text controls|source-coordinate/i.test(roles.textScopeNote), roles),
+    check('current build exposes verified text inputs', roles.textInputs >= 1, roles),
   ];
   const result = { passed: checks.every((item) => item.passed), checks, roles };
   writeJson('accessibility-smoke.json', result);
+  return result;
+}
+
+async function rightClickSourcePoint(page, x, y) {
+  const point = await page.evaluate(({ x: sx, y: sy }) => window.__sourceInputDebug?.sourceToClient(sx, sy), { x, y });
+  if (!point) throw new Error(`missing source point ${x},${y}`);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  await page.waitForTimeout(60);
+  return point;
+}
+
+async function ensureCrtMode(page, enabled) {
+  await page.evaluate((next) => {
+    const store = window.__OS_STORE?.getState?.();
+    if (store && store.crtEnabled !== next) store.toggleCrt();
+  }, enabled);
+  await page.waitForTimeout(120);
+  if (enabled) await waitForCompositor(page);
+}
+
+async function runOsAppParitySmoke(page) {
+  const modeResults = [];
+  for (const mode of ['on', 'off']) {
+    await setupPage(page, { width: 1366, height: 768 });
+    await page.evaluate(() => window.__OS_STORE?.getState?.().resetDesktop?.());
+    await ensureCrtMode(page, mode === 'on');
+
+    const modeChecks = [];
+    await rightClickSourcePoint(page, 312, 218);
+    await clickSourceTarget(page, 'context-create-text');
+    const textId = await page.evaluate(() => Object.values(window.__getOsState?.().vfs.items || {}).find((item) => item.type === 'text')?.id || null);
+    modeChecks.push(check(`${mode}: context menu creates text file`, !!textId && !!(await page.evaluate((id) => window.__getOsState?.().desktopIcons[id], textId)), { textId }));
+
+    await doubleClickSourceTarget(page, `desktop-icon-${textId}`);
+    await clickSourceTarget(page, `notepad-editor-${textId}`);
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+    await page.keyboard.type(`CRT primitive parity ${mode}`);
+    await clickSourceTarget(page, `notepad-save-${textId}`);
+    const savedText = await page.evaluate((id) => window.__getOsState?.().vfs.items[id]?.content, textId);
+    modeChecks.push(check(`${mode}: notepad opens, edits, and saves through primitive action`, savedText === `CRT primitive parity ${mode}`, { savedText }));
+    await clickSourceTarget(page, `close-notepad-${textId}`);
+
+    await rightClickSourcePoint(page, 430, 218);
+    await clickSourceTarget(page, 'context-create-folder');
+    const folderId = await page.evaluate(() => Object.values(window.__getOsState?.().vfs.items || {}).find((item) => item.type === 'folder')?.id || null);
+    modeChecks.push(check(`${mode}: context menu creates folder`, !!folderId && !!(await page.evaluate((id) => window.__getOsState?.().desktopIcons[id], folderId)), { folderId }));
+
+    const textIcon = await pointFor(page, `desktop-icon-${textId}`);
+    const folderIcon = await pointFor(page, `desktop-icon-${folderId}`);
+    await page.mouse.move(textIcon.x, textIcon.y);
+    await page.mouse.down();
+    await page.mouse.move(folderIcon.x, folderIcon.y, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const movedParent = await page.evaluate((id) => window.__getOsState?.().vfs.items[id]?.parentId, textId);
+    modeChecks.push(check(`${mode}: text file can be dragged into folder`, movedParent === folderId, { movedParent, folderId }));
+
+    await doubleClickSourceTarget(page, `desktop-icon-${folderId}`);
+    modeChecks.push(check(`${mode}: folder opens and shows moved text file`, await page.locator(`[data-testid="folder-item-${textId}"]`).isVisible().catch(() => false)));
+
+    await doubleClickSourceTarget(page, 'desktop-icon-internet');
+    await clickSourceTarget(page, 'internet-url');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+    await page.keyboard.type('www.google.com');
+    await clickSourceTarget(page, 'internet-load');
+    const internetBlocked = await page.evaluate(() => {
+      const internet = window.__getOsState?.().windows?.internet;
+      return {
+        blockedNodePresent: !!document.querySelector('[data-testid="internet-blocked-title"]'),
+        url: internet?.url || '',
+        viewMode: internet?.viewMode || '',
+      };
+    });
+    modeChecks.push(check(
+      `${mode}: Internet shows blocked-site UX for Google frame protection`,
+      internetBlocked.blockedNodePresent && /google\./i.test(internetBlocked.url) && internetBlocked.viewMode === 'page',
+      internetBlocked,
+    ));
+
+    await doubleClickSourceTarget(page, 'desktop-icon-doom');
+    await clickSourceTarget(page, 'doom-start');
+    await page.waitForFunction(() => window.__CLI_UX_DOOM_STATUS?.isRunning?.() || /Failed/i.test(window.__CLI_UX_DOOM_STATUS?.status?.() || ''), null, { timeout: 7000 }).catch(() => {});
+    const doomKeysBefore = await page.evaluate(() => window.__CLI_UX_DOOM_STATUS?.keyCount?.() || 0);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(120);
+    const doomState = await page.evaluate(() => ({
+      host: !!document.querySelector('[data-testid="doom-runtime-host"]'),
+      canvas: !!document.querySelector('[data-testid="doom-canvas"]'),
+      status: document.querySelector('[data-testid="doom-status"]')?.textContent || '',
+      apiStatus: window.__CLI_UX_DOOM_STATUS?.status?.() || '',
+      running: !!window.__CLI_UX_DOOM_STATUS?.isRunning?.(),
+      keyCount: window.__CLI_UX_DOOM_STATUS?.keyCount?.() || 0,
+    }));
+    modeChecks.push(check(`${mode}: Doom starts and receives keyboard controls`, doomState.host && doomState.canvas && doomState.running && doomState.keyCount >= doomKeysBefore + 2, { ...doomState, doomKeysBefore }));
+
+    modeResults.push({ mode, passed: modeChecks.every((item) => item.passed), checks: modeChecks });
+  }
+  const result = { passed: modeResults.every((item) => item.passed), modes: modeResults };
+  writeJson('os-app-parity-smoke.json', result);
   return result;
 }
 
@@ -860,6 +971,7 @@ try {
   const profileSmoke = await runProfileSmoke(page);
   const tweaksSmoke = await runTweaksSmoke(page);
   const accessibilitySmoke = await runAccessibilitySmoke(page);
+  const osAppParitySmoke = await runOsAppParitySmoke(page);
   const compositorHealth = await writeCompositorHealth(page);
   const screenshots = await captureScreenshots(page);
   const frameworkScreenshots = await captureFrameworkScreenshots(page);
@@ -875,6 +987,7 @@ try {
       profileSmoke,
       tweaksSmoke,
       accessibilitySmoke,
+      osAppParitySmoke,
       compositorHealth,
       frameworkScreenshots,
     ].every((item) => item.passed),
@@ -888,6 +1001,7 @@ try {
     profileSmoke: profileSmoke.passed,
     tweaksSmoke: tweaksSmoke.passed,
     accessibilitySmoke: accessibilitySmoke.passed,
+    osAppParitySmoke: osAppParitySmoke.passed,
     compositorHealth: compositorHealth.passed,
     frameworkScreenshotsAligned: frameworkScreenshots.passed,
     screenshots: [...(cursorSmoke.screenshots || []), 'tweaks-panel-1920x1080.png', ...screenshots],

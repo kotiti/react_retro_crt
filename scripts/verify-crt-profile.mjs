@@ -34,6 +34,7 @@ const sourceCanvas = read('src/display/source-canvas/SourceCanvas.jsx');
 const input = read('src/input/SourceInputLayer.jsx');
 const hitRegistry = read('src/input/hitRegistry.js');
 const hitModel = read('src/ui/layout/sourceHitModel.js');
+const sourceStageTransform = read('src/ui/layout/sourceStageTransform.js');
 const renderer = read('src/display/source-canvas/canvasSourceRenderer.js');
 const tweaks = read('src/tweaks/CrtTweaksPanel.jsx');
 
@@ -41,19 +42,22 @@ checks.push(check('profileToRuntimeGeometry exported', /export function profileT
 checks.push(check('profile store exposes import/export actions', /loadCrtProfile/.test(storeModule) && /exportCrtProfile/.test(storeModule) && /selectPreset/.test(storeModule)));
 checks.push(check('App uses profile runtime geometry for stage vars', /profileToRuntimeGeometry/.test(app) && /runtime\.cssVars/.test(app) && /--stage-scale/.test(app)));
 checks.push(check('DisplayHost passes runtime to canvas compositor and input', /runtime=\{runtime\}/.test(displayHost) && /sourceRuntime=\{runtime\}/.test(displayHost)));
-checks.push(check('SourceCanvas dimensions derive from runtime geometry', /width=\{geometry\.sourceWidth\}/.test(sourceCanvas) && /drawOsCanvas\(ctx, state, geometry\)/.test(sourceCanvas)));
+checks.push(check('SourceCanvas dimensions derive from runtime geometry', /width=\{geometry\.sourceWidth\}/.test(sourceCanvas) && /drawSceneCanvas\(ctx, currentScene, geometry\)/.test(sourceCanvas)));
 checks.push(check('SourceInputLayer uses runtime crtConfig', /const crtConfig = geometry\.crtConfig/.test(input) && /viewportToSourcePoint\(rect, event\.clientX, event\.clientY, crtConfig\)/.test(input)));
 checks.push(check('Hit registry passes active runtime geometry to source hit model', /getCrtRuntimeGeometry/.test(hitRegistry) && /geometry: getCrtRuntimeGeometry\(\)/.test(hitRegistry)));
-checks.push(check('Source renderer accepts geometry argument', /drawOsCanvas\(ctx, state, geometry/.test(renderer) && /geometryValues/.test(renderer)));
-checks.push(check('Source hit model accepts geometry argument', /collectSourceHitDescriptors\(state, surfaceElement, \{ alertOpen = false, geometry/.test(hitModel)));
+checks.push(check('Source renderer accepts geometry argument', /drawSceneCanvas\(ctx, scene, geometry/.test(renderer) && /geometryValues/.test(renderer)));
+checks.push(check('Source hit model accepts geometry argument', /collectSourceHitDescriptors\(scene, surfaceElement, \{ geometry = DEFAULT_GEOMETRY \} = \{\}/.test(hitModel) && /collectSceneHitDescriptors\(scene, surfaceElement, \{ geometry \}\)/.test(hitModel)));
+checks.push(check('Source stage transform uses active geometry identity contract', /scale:\s*1/.test(sourceStageTransform) && /renderedWidth:\s*stageW/.test(sourceStageTransform) && /renderedHeight:\s*stageH/.test(sourceStageTransform) && /canonicalRectToStage/.test(sourceStageTransform) && /stageDeltaToCanonical/.test(sourceStageTransform)));
 checks.push(check('Compositor has source resolution uniform', /uSourceResolution/.test(compositor) && !/1600\.0|900\.0/.test(compositor)));
 checks.push(check('Tweaks panel exists outside DisplayHost imports profile store', /CrtTweaksPanel/.test(tweaks) && /useCrtProfileStore/.test(tweaks)));
+checks.push(check('Tweaks panel has functional JSON import/export controls', /downloadJson/.test(tweaks) && /tweak-json-status/.test(tweaks) && /tweak-import-file/.test(tweaks)));
 checks.push(check('Default profile precedence implemented in store', /localStorage/.test(storeModule) && /profileSource/.test(storeModule) && /defaultProfileId/.test(storeModule) && /DEFAULT_PROFILE_ID/.test(storeModule)));
 checks.push(check('fluid sizing has runtime effect', /sizingMode === 'fluid'/.test(profileModule) && /fitHeight/.test(profileModule) && /aspectRatio/.test(profileModule)));
 
 const roundTripProfile = profiles[0]?.data || {};
 const roundTrip = JSON.parse(JSON.stringify(roundTripProfile));
 checks.push(check('profile export/import JSON roundtrip fixture parses', JSON.stringify(roundTrip) === JSON.stringify(roundTripProfile)));
+checks.push(check('profile import accepts exported wrapper and rejects empty string', /parsed\?\.profile/.test(profileModule) && /CRT profile JSON is empty/.test(profileModule)));
 
 const summary = { passed: checks.every((item) => item.passed), checks, failures: checks.filter((item) => !item.passed), profileFiles };
 writeFileSync(path.join(outDir, 'crt-profile-static.json'), JSON.stringify(summary, null, 2));

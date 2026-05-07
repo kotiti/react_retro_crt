@@ -43,6 +43,9 @@ uniform float uCursorStyle;
 uniform vec2 uCursorSource;
 uniform float uCursorVisible;
 uniform float uCursorDown;
+uniform float uCursorHover;
+uniform sampler2D uCursorArrowTexture;
+uniform sampler2D uCursorHandTexture;
 varying vec2 vUv;
 
 float rand(vec2 co){
@@ -89,23 +92,32 @@ vec3 readCrt(vec2 uv) {
   return vec3(r, g, b);
 }
 
-float cursorMask(vec2 sourceUv) {
-  if (uCursorVisible < 0.5) return 0.0;
+vec4 cursorPixel(vec2 sourceUv) {
+  if (uCursorVisible < 0.5) return vec4(0.0);
   vec2 cursorSpace = vec2(sourceUv.x * uSourceResolution.x, (1.0 - sourceUv.y) * uSourceResolution.y);
   vec2 p = (cursorSpace - uCursorSource) / max(uCursorScale, 0.25);
+
+  if (uCursorStyle < 1.5) {
+    float isHand = step(0.5, uCursorHover);
+    vec2 spriteSize = mix(vec2(48.0, 64.0), vec2(64.0, 64.0), isHand);
+    vec2 hotspot = mix(vec2(9.0, 9.0), vec2(29.0, 4.0), isHand);
+    vec2 local = p + hotspot;
+    float inSprite = step(0.0, local.x) * step(0.0, local.y) * step(local.x, spriteSize.x) * step(local.y, spriteSize.y);
+    vec2 uv = vec2(local.x / spriteSize.x, 1.0 - (local.y / spriteSize.y));
+    vec4 arrow = texture2D(uCursorArrowTexture, clamp(uv, 0.0, 1.0));
+    vec4 hand = texture2D(uCursorHandTexture, clamp(uv, 0.0, 1.0));
+    vec4 sprite = mix(arrow, hand, isHand) * inSprite;
+    float fillMask = step(0.2, sprite.g) * step(0.2, sprite.a);
+    sprite.rgb = mix(sprite.rgb, max(sprite.rgb, vec3(0.72, 1.0, 0.5)), fillMask);
+    return sprite;
+  }
+
   float block = step(abs(p.x - 6.0), 6.0) * step(abs(p.y - 6.0), 6.0);
   float cross = max(step(abs(p.x), 1.25) * step(abs(p.y), 15.0), step(abs(p.y), 1.25) * step(abs(p.x), 15.0));
   float crossOutline = max(step(abs(p.x), 2.25) * step(abs(p.y), 17.0), step(abs(p.y), 2.25) * step(abs(p.x), 17.0));
-  if (uCursorStyle > 2.5) return clamp(block, 0.0, 1.0);
-  if (uCursorStyle > 1.5) return clamp(crossOutline, 0.0, 1.0);
-
-  float inBounds = step(0.0, p.x) * step(0.0, p.y) * step(p.x, 24.0) * step(p.y, 32.0);
-  float arrowBody = step(p.x, 4.5 + p.y * 0.52) * inBounds;
-  float notch = step(12.0, p.y) * step(6.0 + (p.y - 12.0) * 0.12, p.x);
-  float stem = step(12.0, p.y) * step(p.y, 28.0) * step(7.0, p.x) * step(p.x, 13.0);
-  float fill = max(arrowBody * (1.0 - notch), stem);
-  float outline = max(fill, step(abs(p.x - (4.5 + p.y * 0.52)), 1.35) * inBounds);
-  return clamp(outline, 0.0, 1.0);
+  float proceduralCursor = uCursorStyle > 2.5 ? block : crossOutline;
+  vec3 proceduralColor = mix(vec3(0.62, 1.0, 0.06), vec3(0.82, 1.0, 0.18), uCursorDown);
+  return vec4(proceduralColor, clamp(proceduralCursor, 0.0, 1.0));
 }
 
 vec3 applyColor(vec3 color) {
@@ -155,11 +167,10 @@ void main() {
   color += smoothstep(0.16, 0.0, abs(uv.y - (0.5 + 0.42 * sin(uTime * 0.13)))) * uGlowingLine;
   color += smoothstep(0.0, 0.28, 1.0 - length((uv - vec2(0.28, 0.14)) * vec2(1.8, 1.0))) * uGlare;
 
-  float cursor = cursorMask(texUv) * inside;
-  vec3 cursorColor = mix(vec3(0.95, 1.0, 0.78), vec3(0.35, 1.0, 0.95), uCursorDown);
-  color = mix(color, cursorColor, cursor);
+  vec4 cursor = cursorPixel(texUv) * inside;
 
   vec3 finalColor = applyColor(color);
+  finalColor = mix(finalColor, cursor.rgb, cursor.a);
   vec3 glassColor = vec3(0.0, 0.006, 0.004);
   vec3 composed = mix(glassColor, finalColor, join);
   gl_FragColor = vec4(composed, 1.0);
@@ -200,6 +211,23 @@ function hexToVector(hex) {
   const value = match ? match[1] : '10251e';
   const n = Number.parseInt(value, 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+function makeTransparentTexture() {
+  const texture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function configureCursorTexture(texture) {
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.flipY = true;
+  return texture;
 }
 
 function applyRuntimeToUniforms(material, runtime) {
@@ -301,6 +329,9 @@ export function CrtCompositor({ sourceCanvasRef, enabled, sourceRuntime }) {
         uCursorSource: { value: new THREE.Vector2(-100, -100) },
         uCursorVisible: { value: 0 },
         uCursorDown: { value: 0 },
+        uCursorHover: { value: 0 },
+        uCursorArrowTexture: { value: makeTransparentTexture() },
+        uCursorHandTexture: { value: makeTransparentTexture() },
       },
       vertexShader,
       fragmentShader,
@@ -315,6 +346,22 @@ export function CrtCompositor({ sourceCanvasRef, enabled, sourceRuntime }) {
       renderer.render(scene, camera);
       debug.renderDurationMs = performance.now() - start;
     };
+
+    const loader = new THREE.TextureLoader();
+    const cursorTextures = [
+      material.uniforms.uCursorArrowTexture.value,
+      material.uniforms.uCursorHandTexture.value,
+    ];
+    const loadCursorTexture = (uniformName, src) => {
+      const loaded = loader.load(src, () => {
+        if (!disposed) renderOnce();
+      });
+      configureCursorTexture(loaded);
+      material.uniforms[uniformName].value = loaded;
+      cursorTextures.push(loaded);
+    };
+    loadCursorTexture('uCursorArrowTexture', '/assets/cursors/crt-arrow.png');
+    loadCursorTexture('uCursorHandTexture', '/assets/cursors/crt-hand.png');
 
     const setCanvasSize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -341,9 +388,11 @@ export function CrtCompositor({ sourceCanvasRef, enabled, sourceRuntime }) {
       material.uniforms.uCursorSource.value.set(pointer.x ?? -100, pointer.y ?? -100);
       material.uniforms.uCursorVisible.value = pointer.visible && runtime.profile.cursor.mode === 'crt-shader' ? 1 : 0;
       material.uniforms.uCursorDown.value = pointer.down ? 1 : 0;
+      material.uniforms.uCursorHover.value = pointer.targetId ? 1 : 0;
       debug.cursorVisible = !!pointer.visible && runtime.profile.cursor.mode === 'crt-shader';
       debug.cursorSource = { x: pointer.x ?? 0, y: pointer.y ?? 0 };
       debug.cursorTargetId = pointer.targetId || null;
+      debug.cursorHover = !!pointer.targetId;
       debug.lastCursorUniformLatencyMs = window.__sourceInputDebug?.lastPointerEventAt
         ? performance.now() - window.__sourceInputDebug.lastPointerEventAt
         : 0;
@@ -419,11 +468,20 @@ export function CrtCompositor({ sourceCanvasRef, enabled, sourceRuntime }) {
       window.removeEventListener('resize', setCanvasSize);
       sourceCanvas.removeEventListener('sourcecanvasrender', onSourceRender);
       material.dispose();
+      cursorTextures.forEach((item) => item.dispose?.());
       mesh.geometry.dispose();
       texture.dispose();
       renderer.dispose();
     };
-  }, [enabled, sourceCanvasRef]);
+  }, [
+    enabled,
+    sourceCanvasRef,
+    sourceRuntime?.sourceWidth,
+    sourceRuntime?.sourceHeight,
+    sourceRuntime?.taskbarHeight,
+    sourceRuntime?.profile?.id,
+    sourceRuntime?.scale,
+  ]);
 
   if (!enabled) return null;
   return <canvas ref={canvasRef} className="crt-output-canvas" data-testid="crt-compositor-canvas" aria-hidden="true" />;

@@ -75,9 +75,9 @@ components:
 
 This project is a frontend-only browser game UI that should feel like one dense 1990s CRT computer screen. UI authoring and CRT display are separate concerns:
 
-- **UI layer:** React/Zustand components define windows, taskbar, dialogs, panels, layout, actions, accessibility, and content.
-- **Display layer:** a profile-driven CRT adapter presents that source surface with CRT-on or CRT-off output.
-- **Input bridge:** pointer events are converted back to the same source-coordinate UI that the CRT display samples.
+- **UI layer:** React/Zustand app state is expressed through CRT-compatible primitives, producing one `SceneNode` tree for every app surface.
+- **Display layer:** a profile-driven CRT adapter presents that same source surface with CRT-on or CRT-off output.
+- **Input bridge:** pointer and keyboard events are converted back to the same source-coordinate SceneNode actions that the CRT display samples.
 - **Tweaks sidecar:** a designer-facing control panel edits CRT profile values only and sits outside the CRT output.
 
 Do not treat CRT effects as feature UI. A designer or engineer should be able to edit RPG windows, taskbar buttons, or panel content without touching shader code. A shader/compositor change should not require changes to character, map, inventory, or journal components.
@@ -197,7 +197,7 @@ Pointer events are converted to source coordinates when the visible screen is wa
 
 ### Do
 
-- Develop feature UI in `src/ui/**` like a normal React application.
+- Develop feature UI as React-authored compiler input under `src/apps/**`; use `src/ui/**` only for shared non-app utilities if needed.
 - Keep CRT code in `src/display/crt/**` and display adapters in `src/display/**`.
 - Keep hit geometry in shared source layout/input models.
 - Verify with build, architecture guard, design.md lint, CRT profile checks, and CRT smoke tests.
@@ -212,3 +212,51 @@ Pointer events are converted to source coordinates when the visible screen is wa
 - Do not use radial/radar rings, water-like displacement, or decorative 3D meshes as the CRT effect.
 - Do not let CRT-on and CRT-off become different source layouts.
 - Do not hide severe readability problems behind “retro” pixelation.
+
+## Primitive Framework Binding Rules
+
+- Application UI is authored as React DOM-like or CRT-compatible React source that compiles to SceneNodes.
+- SceneNodes are the only shared contract between app state, DOM Renderer, CRT Canvas Renderer, and source-coordinate hit testing.
+- Each interactive SceneNode must include an action descriptor with stable `actionId` and serializable `payload`.
+- Renderers may switch on registered primitive types only; they must not branch on app ids such as Internet, Doom, Notepad, or Folder.
+- `CrtTextInput` owns focus/caret/keyboard semantics at the primitive level. DOM Renderer may use native inputs internally, but app code should not depend on arbitrary raw inputs for CRT parity.
+- `CrtCanvasSlot` is the approved bridge for frame buffers and custom raster content such as a game frame. The slot remains a primitive node with stable bounds and hit behavior.
+- CRT Tweaks remains a sidecar devtool. It may use raw HTML because it is not part of the app SceneNode tree and does not need CRT ON/OFF parity.
+- Any temporary raw DOM or imperative bridge must be listed in `src/framework/framework-debt.js` with removal criteria.
+
+
+## AI Agent Implementation Rules
+
+These rules are mandatory for future AI-assisted changes so the project does not drift back into two UI implementations:
+
+1. **One app source only:** add or change UI behavior in state/actions and React-authored compiler input, not separately in DOM and CRT code.
+2. **Renderer parity:** every new primitive must have both DOM and CRT renderer support before it is considered complete.
+3. **Action descriptors:** clickable, draggable, focusable, or editable nodes must expose stable `actionId` + serializable `payload`; do not infer behavior from element ids in renderer code.
+4. **No app-specific canvas branches:** `canvasSourceRenderer` and CRT renderer code may branch on primitive type, not on apps like Doom, Internet, Folder, or Notepad. Use `CrtCanvasSlot` for custom raster surfaces.
+5. **No silent arbitrary DOM CRT promise:** public users may author React DOM-like source only inside the supported compiler subset. Unsupported DOM must fail with diagnostics; raw uncompiled DOM is allowed only for dev-only sidecars such as Tweaks.
+6. **Tweaks exception:** Tweaks may use normal form controls because it sits outside the CRT output and changes only profile/display values.
+7. **Debt must be explicit:** any temporary imperative bridge must be listed in `src/framework/framework-debt.js` with owner, reason, and removal acceptance criteria.
+8. **Browser evidence required:** changes to UI, input, CRT geometry, profiles, or renderer behavior require Playwright-backed verification via `npm run verify:crt` plus the relevant static guards.
+
+## CRT-Compatible React Design Subset
+
+Design source should use compiler-supported tokens rather than arbitrary CSS.
+
+Supported examples:
+- primitives/components: Desktop, Window, Titlebar, Panel, Frame, Button, Text, TextInput, Icon, Taskbar, Menu, MenuItem, Dialog, CanvasSlot, Image, Rect, Divider.
+- intrinsic aliases: div, section, button, span, p, img, input, textarea, ul, li.
+- token classes: `text-amber`, `text-cyan`, `text-green`, `text-dim`, `font-bold`, `font-black`, `hover:border-green`, deterministic spacing/size tokens such as `p-2`, `w-32`.
+- interactions: action descriptors (`{ actionId, payload }`) instead of function-only event handlers.
+
+Unsupported in public/demo UI:
+- arbitrary Tailwind values, CSS selectors, media queries, animations, uncontrolled third-party widgets, arbitrary inline style objects, portals, and `domOnly/devOnly` props.
+
+CRT Tweaks and debug overlays may be DOM-only only when listed in `.crt/dev-only-allowlist.json`.
+
+## React DOM Transform Design Guardrail
+
+Design tokens may be expressed in static Tailwind-like classes only when those classes are mapped by the CRT compiler. Unsupported visual tokens are not ignored; they become `CRT_TRANSFORM_UNSUPPORTED_CLASS` diagnostics so the design system and CRT renderer stay in parity. Tweaks/Debug UI is the only accepted DOM-only exception.
+
+## CRT compiler authoring guardrail
+
+Every CRT-targeted React element must declare a stable id, explicit bounds, and required semantic content such as labels, titles, icons, image sources, or actions. Do not rely on renderer defaults. If a new UI construct is needed, add a compiler mapping, primitive, renderer coverage, and parity/browser tests before using it in app code.

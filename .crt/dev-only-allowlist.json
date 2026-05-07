@@ -1,0 +1,23 @@
+﻿{
+  "version": 1,
+  "entries": [
+    {
+      "path": "src/tweaks/**",
+      "owner": "crt-framework",
+      "reason": "CRT Tweaks is a developer-only calibration surface outside the public/demo CRT scene contract.",
+      "expiry": "2026-08-01",
+      "allowedSurface": "Tweaks",
+      "parityExclusion": "Tweak controls intentionally do not render inside the CRT scene.",
+      "reviewCommand": "node scripts/verify-crt-compiler.mjs"
+    },
+    {
+      "path": "src/debug/**",
+      "owner": "crt-framework",
+      "reason": "Debug overlays may inspect diagnostics without CRT parity obligations.",
+      "expiry": "2026-08-01",
+      "allowedSurface": "DebugOverlay",
+      "parityExclusion": "Debug-only diagnostics overlay.",
+      "reviewCommand": "node scripts/verify-crt-compiler.mjs"
+    }
+  ]
+}

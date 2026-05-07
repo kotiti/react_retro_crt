@@ -9,7 +9,7 @@ function walk(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    if (entry.name === '.git') return [];
+    if (['.git', 'node_modules', 'dist', 'test-artifacts'].includes(entry.name)) return [];
     if (entry.isDirectory()) return walk(full);
     return [full];
   });
@@ -32,14 +32,21 @@ const required = [
   'package-lock.json',
   'vite.config.js',
   'index.html',
+  '.crt/dev-only-allowlist.json',
+  '.crt/generated/settings-window.scene.js',
+  'tests/e2e/run-e2e.mjs',
 ];
 
 const exactScripts = new Set([
   'scripts/export-public.ps1',
+  'scripts/repair-crt-diagnostics.mjs',
   'scripts/verify-retro-crt.mjs',
   'scripts/verify-crt-profile.mjs',
   'scripts/verify-architecture-boundaries.mjs',
   'scripts/verify-public-export.mjs',
+  'scripts/verify-framework.mjs',
+  'scripts/verify-crt-compiler.mjs',
+  'scripts/verify-react-dom-crt-transform.mjs',
 ]);
 
 const denied = [
@@ -51,8 +58,6 @@ const denied = [
   'brain',
   'CLI-RPG',
   '.code-review-graph',
-  'node_modules',
-  'dist',
 ];
 
 const files = walk(destination).map(rel);

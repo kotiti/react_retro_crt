@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCrtProfileStore } from '../display/crt/profile/crtProfileStore.js';
 
 function Field({ label, children }) {
@@ -55,8 +55,10 @@ export function CrtTweaksPanel() {
   const loadProfile = useCrtProfileStore((state) => state.loadCrtProfile);
   const resetProfile = useCrtProfileStore((state) => state.resetCrtProfile);
   const lastError = useCrtProfileStore((state) => state.lastError);
+  const fileInputRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [jsonText, setJsonText] = useState('');
+  const [status, setStatus] = useState('');
   const exported = useMemo(() => JSON.stringify(profile, null, 2), [profile]);
 
   useEffect(() => {
@@ -70,8 +72,47 @@ export function CrtTweaksPanel() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const doExport = () => setJsonText(exportProfile());
-  const doImport = () => loadProfile(jsonText || exported);
+  const downloadJson = (text) => {
+    if (typeof window === 'undefined') return;
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${profile.id || 'crt-profile'}.crt-profile.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const doExport = () => {
+    const text = exportProfile();
+    setJsonText(text);
+    setStatus('Exported current CRT profile JSON.');
+    downloadJson(text);
+  };
+
+  const doImport = (text = jsonText || exported) => {
+    const result = loadProfile(text);
+    if (result.ok) {
+      setJsonText(JSON.stringify(result.profile, null, 2));
+      setStatus('Imported CRT profile JSON.');
+    } else {
+      setStatus('Import failed.');
+    }
+  };
+
+  const doImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setJsonText(text);
+      doImport(text);
+    } finally {
+      event.target.value = '';
+    }
+  };
 
   return (
     <aside className={`crt-tweaks ${open ? 'is-open' : ''}`} data-testid="crt-tweaks-panel" aria-label="CRT tweaks panel">
@@ -131,9 +172,12 @@ export function CrtTweaksPanel() {
           <Group title="Import / Export">
             <div className="tweak-actions">
               <button type="button" data-testid="tweak-export" onClick={doExport}>Export JSON</button>
-              <button type="button" data-testid="tweak-import" onClick={doImport}>Import JSON</button>
+              <button type="button" data-testid="tweak-import" onClick={() => doImport()}>Import JSON</button>
+              <button type="button" data-testid="tweak-import-file" onClick={() => fileInputRef.current?.click()}>Import File</button>
             </div>
-            <textarea data-testid="tweak-json" value={jsonText} placeholder={exported} onChange={(event) => setJsonText(event.target.value)} spellCheck="false" />
+            <input ref={fileInputRef} className="tweak-file-input" data-testid="tweak-json-file" type="file" accept="application/json,.json,.crt-profile.json" onChange={doImportFile} />
+            <textarea data-testid="tweak-json" value={jsonText} placeholder={exported} onChange={(event) => { setJsonText(event.target.value); setStatus(''); }} spellCheck="false" />
+            {status && <p className="tweak-status" data-testid="tweak-json-status">{status}</p>}
             {lastError && <p className="tweak-error">{lastError}</p>}
           </Group>
         </div>

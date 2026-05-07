@@ -1,8 +1,9 @@
 ﻿import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { crtTransformPlugin } from './src/framework/compiler/vitePluginCrtTransform.js';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), crtTransformPlugin()],
   root: '.',
   base: './',
   build: {
@@ -14,3 +15,4 @@ export default defineConfig({
     port: 5173,
   },
 });
+

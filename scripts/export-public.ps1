@@ -95,6 +95,7 @@ function Write-PublicGitignore([System.Collections.Generic.List[string]]$Manifes
   @"
 node_modules/
 dist/
+test-artifacts/
 .env
 .env.*
 *.local.*
@@ -131,7 +132,7 @@ function Remove-OldManifestFiles([System.Collections.Generic.List[string]]$NextM
 
 function Assert-NoDeniedOutput {
   if (!(Test-Path $DestFull)) { return }
-  $denied = @(".agents", ".claude", ".codex", ".Codex", ".omx", "brain", "CLI-RPG", ".code-review-graph", "node_modules", "dist")
+  $denied = @(".agents", ".claude", ".codex", ".Codex", ".omx", "brain", "CLI-RPG", ".code-review-graph")
   $found = @()
   foreach ($name in $denied) {
     $candidate = Join-Path $DestFull $name
@@ -147,6 +148,8 @@ $manifest = [System.Collections.Generic.List[string]]::new()
 
 Copy-DirTracked "src" $manifest
 Copy-DirTracked "public" $manifest
+Copy-DirTracked ".crt" $manifest
+Copy-DirTracked "tests/e2e" $manifest
 
 @(
   "README.md",
@@ -156,10 +159,14 @@ Copy-DirTracked "public" $manifest
   "vite.config.js",
   "index.html",
   "scripts/export-public.ps1",
+  "scripts/repair-crt-diagnostics.mjs",
   "scripts/verify-retro-crt.mjs",
   "scripts/verify-crt-profile.mjs",
   "scripts/verify-architecture-boundaries.mjs",
-  "scripts/verify-public-export.mjs"
+  "scripts/verify-public-export.mjs",
+  "scripts/verify-framework.mjs",
+  "scripts/verify-crt-compiler.mjs",
+  "scripts/verify-react-dom-crt-transform.mjs"
 ) | ForEach-Object {
   if (Test-Path (Join-Path $Source $_)) { Copy-FileTracked $_ $manifest }
 }

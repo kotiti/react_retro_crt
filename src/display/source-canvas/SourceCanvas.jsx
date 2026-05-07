@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef } from 'react';
-import { useOsStore } from '../../state/osStore.js';
-import { drawOsCanvas, preloadCanvasAssets } from './canvasSourceRenderer.js';
+import { drawSceneCanvas, preloadCanvasAssets } from './canvasSourceRenderer.js';
 import { getCrtRuntimeGeometry } from '../crt/profile/crtProfileStore.js';
+import { DOOM_FRAME_EVENT } from '../../runtime/doomFrameBuffer.js';
 
 const FONT_LOAD_TIMEOUT_MS = 2500;
 const CANVAS_FONT_SPECS = [
@@ -9,19 +9,11 @@ const CANVAS_FONT_SPECS = [
   "600 15px 'IBM Plex Mono'",
   "800 16px 'IBM Plex Mono'",
   "900 24px 'IBM Plex Mono'",
+  "900 22px 'Tiny5'",
+  "900 50px 'Tiny5'",
+  "900 78px 'Tiny5'",
   "400 92px 'Tiny5'",
 ];
-
-function shouldRedrawForStateChange(state, previous) {
-  if (!previous) return true;
-  return state.windows !== previous.windows
-    || state.activeId !== previous.activeId
-    || state.startOpen !== previous.startOpen
-    || state.desktopIcons !== previous.desktopIcons
-    || state.pickedChoice !== previous.pickedChoice
-    || state.crtEnabled !== previous.crtEnabled
-    || state.gameTime !== previous.gameTime;
-}
 
 function wait(ms) {
   return new Promise((resolve) => {
@@ -47,10 +39,12 @@ async function waitForCanvasFonts() {
   };
 }
 
-export function SourceCanvas({ canvasRef, alertOpen, runtime }) {
+export function SourceCanvas({ canvasRef, runtime, scene }) {
   const localRef = useRef(null);
   const frameRef = useRef(0);
   const pendingRef = useRef(false);
+  const sceneRef = useRef(scene);
+  const scheduleRef = useRef(null);
   const fontStatusRef = useRef({ ready: false, reason: 'pending', durationMs: 0, specs: CANVAS_FONT_SPECS });
   const geometry = runtime || getCrtRuntimeGeometry();
 
@@ -60,6 +54,11 @@ export function SourceCanvas({ canvasRef, alertOpen, runtime }) {
       if (canvasRef?.current === localRef.current) canvasRef.current = null;
     };
   }, [canvasRef]);
+
+  useEffect(() => {
+    sceneRef.current = scene;
+    scheduleRef.current?.();
+  }, [scene]);
 
   useEffect(() => {
     const canvas = localRef.current;
@@ -77,8 +76,9 @@ export function SourceCanvas({ canvasRef, alertOpen, runtime }) {
       if (disposed) return;
       pendingRef.current = false;
       const started = performance.now();
-      const state = { ...useOsStore.getState(), alertOpen };
-      drawOsCanvas(ctx, state, geometry);
+      const currentScene = sceneRef.current;
+      if (!currentScene) throw new Error('SourceCanvas requires a compiler-backed SceneNode tree');
+      drawSceneCanvas(ctx, currentScene, geometry);
       frameRef.current += 1;
       window.__sourceCanvasDebug = {
         frame: frameRef.current,
@@ -103,21 +103,23 @@ export function SourceCanvas({ canvasRef, alertOpen, runtime }) {
       pendingRef.current = true;
       requestAnimationFrame(draw);
     };
+    scheduleRef.current = schedule;
 
     Promise.all([waitForCanvasFonts(), preloadCanvasAssets()]).then(([fontStatus, assetStatus]) => {
       if (disposed) return;
       fontStatusRef.current = { ...fontStatus, assetStatus };
       draw();
-      unsubscribe = useOsStore.subscribe((state, previous) => {
-        if (shouldRedrawForStateChange(state, previous)) schedule();
-      });
+      unsubscribe = () => {};
+      window.addEventListener(DOOM_FRAME_EVENT, schedule);
     });
 
     return () => {
       disposed = true;
+      window.removeEventListener(DOOM_FRAME_EVENT, schedule);
+      if (scheduleRef.current === schedule) scheduleRef.current = null;
       unsubscribe();
     };
-  }, [alertOpen, geometry.sourceWidth, geometry.sourceHeight, geometry.taskbarHeight, geometry.profile?.id]);
+  }, [geometry.sourceWidth, geometry.sourceHeight, geometry.taskbarHeight, geometry.profile?.id]);
 
   return (
     <canvas

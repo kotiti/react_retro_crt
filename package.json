@@ -9,7 +9,11 @@
     "verify:crt-profile": "node scripts/verify-crt-profile.mjs",
     "public:export:dry": "powershell -ExecutionPolicy Bypass -File scripts/export-public.ps1 -DryRun",
     "public:export": "powershell -ExecutionPolicy Bypass -File scripts/export-public.ps1",
-    "verify:public-export": "node scripts/verify-public-export.mjs D:/Project/react_retro_crt"
+    "verify:public-export": "node scripts/verify-public-export.mjs D:/Project/react_retro_crt",
+    "verify:framework": "node scripts/verify-framework.mjs",
+    "verify:crt-compiler": "node scripts/verify-crt-compiler.mjs",
+    "test:e2e": "node tests/e2e/run-e2e.mjs",
+    "verify:react-dom-crt-transform": "node scripts/verify-react-dom-crt-transform.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
@@ -19,14 +23,17 @@
     "react-resizable-panels": "^4.10.0",
     "react-rnd": "^10.5.3",
     "three": "^0.184.0",
+    "wasm-doom": "^1.2.0",
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.3",
     "@vitejs/plugin-react": "^6.0.1",
     "playwright": "^1.59.1",
     "vite": "^8.0.10"
   },
   "engines": {
     "node": ">=22.12.0"
-  }
+  },
+  "type": "module"
 }

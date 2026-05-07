@@ -1,4 +1,3 @@
-import { useOsStore } from '../state/osStore.js';
 import { collectSourceHitDescriptors } from '../ui/layout/sourceHitModel.js';
 import { getCrtRuntimeGeometry } from '../display/crt/profile/crtProfileStore.js';
 
@@ -12,6 +11,7 @@ const SELECTOR = [
 const KIND_PRIORITY = {
   resize: 400,
   button: 300,
+  input: 300,
   titlebar: 200,
   'desktop-icon': 120,
   window: -100,
@@ -74,7 +74,7 @@ function shouldUseCanvasDescriptors(surfaceElement) {
 export function collectHitDescriptors(surfaceElement, options = {}) {
   if (!surfaceElement) return [];
   if (shouldUseCanvasDescriptors(surfaceElement)) {
-    return collectSourceHitDescriptors(useOsStore.getState(), surfaceElement, { ...options, geometry: getCrtRuntimeGeometry() });
+    return collectSourceHitDescriptors(options.scene, surfaceElement, { ...options, geometry: getCrtRuntimeGeometry() });
   }
   const surfaceRect = surfaceElement.getBoundingClientRect();
   return Array.from(surfaceElement.querySelectorAll(SELECTOR))

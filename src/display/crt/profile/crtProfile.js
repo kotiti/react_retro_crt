@@ -33,15 +33,15 @@ function mergeDeep(base, patch) {
   return output;
 }
 
-function clamp(value, min, max, fallback) {
+function clamp(value, min, max, defaultValue) {
   const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
+  if (!Number.isFinite(number)) return defaultValue;
   return Math.max(min, Math.min(max, number));
 }
 
-function normalizeHex(value, fallback = '#000000') {
+function normalizeHex(value, defaultValue = '#000000') {
   if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim())) return value.trim();
-  return fallback;
+  return defaultValue;
 }
 
 function aspectDimensions(screen) {
@@ -213,8 +213,13 @@ export function setPathValue(object, path, value) {
 }
 
 export function parseProfileJson(value) {
-  if (typeof value === 'string') return JSON.parse(value);
-  return value;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) throw new Error('CRT profile JSON is empty.');
+    const parsed = JSON.parse(trimmed);
+    return parsed?.profile && isObject(parsed.profile) ? parsed.profile : parsed;
+  }
+  return value?.profile && isObject(value.profile) ? value.profile : value;
 }
 
 export function defaultCrtProfile() {
