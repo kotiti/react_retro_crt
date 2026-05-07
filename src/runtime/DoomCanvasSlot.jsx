@@ -78,14 +78,14 @@ export function DoomCanvasSlot({ className = '', canvasClassName = '', statusCla
       focus: () => hostRef.current?.focus(),
       keyCount: () => keyCountRef.current,
     };
-    window.__CLI_UX_DOOM_START = api.start;
-    window.__CLI_UX_DOOM_STATUS = api;
+    window.__REACT_RETRO_CRT_DOOM_START = api.start;
+    window.__REACT_RETRO_CRT_DOOM_STATUS = api;
     return () => {
       aliveRef.current = false;
       doomRef.current = null;
       clearDoomFrame();
-      if (window.__CLI_UX_DOOM_START === api.start) delete window.__CLI_UX_DOOM_START;
-      if (window.__CLI_UX_DOOM_STATUS === api) delete window.__CLI_UX_DOOM_STATUS;
+      if (window.__REACT_RETRO_CRT_DOOM_START === api.start) delete window.__REACT_RETRO_CRT_DOOM_START;
+      if (window.__REACT_RETRO_CRT_DOOM_STATUS === api) delete window.__REACT_RETRO_CRT_DOOM_STATUS;
     };
   }, [started, status]);
 
@@ -93,7 +93,7 @@ export function DoomCanvasSlot({ className = '', canvasClassName = '', statusCla
     if (!started && !doomRef.current) return undefined;
     const onKeyDown = () => {
       keyCountRef.current += 1;
-      window.__CLI_UX_DOOM_KEY_COUNT = keyCountRef.current;
+      window.__REACT_RETRO_CRT_DOOM_KEY_COUNT = keyCountRef.current;
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);

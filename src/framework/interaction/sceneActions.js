@@ -128,7 +128,7 @@ export function dispatchSceneAction(action, storeApi, descriptor = null) {
     case 'folder.drop':
       return true;
     case 'doom.start':
-      window.__CLI_UX_DOOM_START?.();
+      window.__REACT_RETRO_CRT_DOOM_START?.();
       return true;
     case 'dialog.close':
     case 'dialog.cancel':

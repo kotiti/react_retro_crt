@@ -109,7 +109,7 @@ export function SourceInputLayer({ screenRef, sourceRef, enabled, alertOpen = fa
       if (!target) return null;
       const next = { ...target, currentValue: String(target.value || ''), selectAll: false };
       focusedInputRef.current = next;
-      window.__CLI_UX_FOCUSED_INPUT = { id: target.id, fileId: target.fileId || null };
+      window.__REACT_RETRO_CRT_FOCUSED_INPUT = { id: target.id, fileId: target.fileId || null };
       focusSceneInputElement(target);
       return next;
     };
@@ -282,7 +282,7 @@ export function SourceInputLayer({ screenRef, sourceRef, enabled, alertOpen = fa
     if (!target) return null;
     const next = { ...target, currentValue: String(target.value || ''), selectAll: !target.multiline };
     focusedInputRef.current = next;
-    window.__CLI_UX_FOCUSED_INPUT = { id: target.id, fileId: target.fileId || null };
+    window.__REACT_RETRO_CRT_FOCUSED_INPUT = { id: target.id, fileId: target.fileId || null };
     focusSceneInputElement(target, { select: true });
     return next;
   };
@@ -295,7 +295,7 @@ export function SourceInputLayer({ screenRef, sourceRef, enabled, alertOpen = fa
       focusInputTarget(findDescriptor(sourceRef.current, 'chatgpt-input', { alertOpen, scene }));
     } else {
       focusedInputRef.current = null;
-      if (window.__CLI_UX_FOCUSED_INPUT) delete window.__CLI_UX_FOCUSED_INPUT;
+      if (window.__REACT_RETRO_CRT_FOCUSED_INPUT) delete window.__REACT_RETRO_CRT_FOCUSED_INPUT;
     }
     const result = dispatchSceneTargetActivation(target, useOsStore, {
       lastClick: lastClickRef.current,

@@ -829,8 +829,8 @@ async function runOsAppParitySmoke(page) {
 
     await doubleClickSourceTarget(page, 'desktop-icon-doom');
     await clickSourceTarget(page, 'doom-start');
-    await page.waitForFunction(() => window.__CLI_UX_DOOM_STATUS?.isRunning?.() || /Failed/i.test(window.__CLI_UX_DOOM_STATUS?.status?.() || ''), null, { timeout: 7000 }).catch(() => {});
-    const doomKeysBefore = await page.evaluate(() => window.__CLI_UX_DOOM_STATUS?.keyCount?.() || 0);
+    await page.waitForFunction(() => window.__REACT_RETRO_CRT_DOOM_STATUS?.isRunning?.() || /Failed/i.test(window.__REACT_RETRO_CRT_DOOM_STATUS?.status?.() || ''), null, { timeout: 7000 }).catch(() => {});
+    const doomKeysBefore = await page.evaluate(() => window.__REACT_RETRO_CRT_DOOM_STATUS?.keyCount?.() || 0);
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Space');
     await page.waitForTimeout(120);
@@ -838,9 +838,9 @@ async function runOsAppParitySmoke(page) {
       host: !!document.querySelector('[data-testid="doom-runtime-host"]'),
       canvas: !!document.querySelector('[data-testid="doom-canvas"]'),
       status: document.querySelector('[data-testid="doom-status"]')?.textContent || '',
-      apiStatus: window.__CLI_UX_DOOM_STATUS?.status?.() || '',
-      running: !!window.__CLI_UX_DOOM_STATUS?.isRunning?.(),
-      keyCount: window.__CLI_UX_DOOM_STATUS?.keyCount?.() || 0,
+      apiStatus: window.__REACT_RETRO_CRT_DOOM_STATUS?.status?.() || '',
+      running: !!window.__REACT_RETRO_CRT_DOOM_STATUS?.isRunning?.(),
+      keyCount: window.__REACT_RETRO_CRT_DOOM_STATUS?.keyCount?.() || 0,
     }));
     modeChecks.push(check(`${mode}: Doom starts and receives keyboard controls`, doomState.host && doomState.canvas && doomState.running && doomState.keyCount >= doomKeysBefore + 2, { ...doomState, doomKeysBefore }));
 
